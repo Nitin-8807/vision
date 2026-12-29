@@ -32,6 +32,19 @@ jobs:
           path: app/libs/sherpa-onnx-2.0.4.aar
           key: sherpa-onnx-aar-2.0.4
 
+      - name: Fetch offline engines
+        run: |
+          set -e
+          curl -fL https://github.com/ggml-org/llama.cpp/releases/download/b13793/llama-b13793-bin-android-arm64.tar.gz | tar -xz
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets
+          cp llama-b13793/*.so app/src/main/jniLibs/arm64-v8a/
+          rm app/src/main/jniLibs/arm64-v8a/lib*{bench,quantize,perplexity,completion,cli-impl,fit-params}*.so
+          cp llama-b13793/llama-server app/src/main/jniLibs/arm64-v8a/libllamaserver.so
+          curl -fL -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip
+          unzip -q m.zip
+          mv vosk-model-small-hi-0.22 app/src/main/assets/model-hi
+          echo hi-022 > app/src/main/assets/model-hi/uuid
+
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 
