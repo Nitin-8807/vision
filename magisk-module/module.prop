@@ -1,0 +1,6 @@
+﻿id=vision_ai_privapp
+name=VISION AI System Brain
+version=v9.0
+versionCode=9
+author=VISION
+description=Installs VISION AI into /system/priv-app/ for Play Services-like unkillable persistence.

@@ -1,0 +1,4 @@
+﻿<resources>
+    <string name="app_name">VISION</string>
+    <string name="accessibility_description">Enables VISION to read screen hierarchy, tap buttons, scroll, type, and run autonomous ReAct tasks.</string>
+</resources>
