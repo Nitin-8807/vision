@@ -591,9 +591,7 @@ private fun BrainVoiceTab(
     var geminiKey by remember { mutableStateOf(SecureKeyVault.get(context, SecureKeyVault.KEY_GEMINI)) }
     var geminiModel by remember { mutableStateOf(VisionPrefs.getGeminiModel(context)) }
     var openAiKey by remember { mutableStateOf(SecureKeyVault.get(context, SecureKeyVault.KEY_OPENAI_COMPAT)) }
-    var openAiUrl by remember { mutableStateOf(VisionPrefs.getOpenAiUrl(context)) }
     var openAiModel by remember { mutableStateOf(VisionPrefs.getOpenAiModel(context)) }
-    var localUrl by remember { mutableStateOf(VisionPrefs.getLocalVlmUrl(context)) }
     var localModel by remember { mutableStateOf(VisionPrefs.getLocalVlmModel(context)) }
     var githubToken by remember { mutableStateOf(SecureKeyVault.get(context, SecureKeyVault.KEY_GITHUB_TOKEN)) }
     var forceOffline by remember { mutableStateOf(VisionPrefs.isForceOffline(context)) }
@@ -742,9 +740,7 @@ private fun BrainVoiceTab(
             VaultField("Gemini API Key", geminiKey, palette, true) { geminiKey = it }
             VaultField("Gemini Model", geminiModel, palette, false) { geminiModel = it }
             VaultField("OpenAI-Compat Key (OpenRouter/NVIDIA)", openAiKey, palette, true) { openAiKey = it }
-            VaultField("OpenAI-Compat URL", openAiUrl, palette, false) { openAiUrl = it }
             VaultField("OpenAI-Compat Model", openAiModel, palette, false) { openAiModel = it }
-            VaultField("Local VLM URL (Ollama/llama.cpp)", localUrl, palette, false) { localUrl = it }
             VaultField("Local VLM Model", localModel, palette, false) { localModel = it }
             VaultField("Optional GitHub Token (Private Skills)", githubToken, palette, true) { githubToken = it }
 
@@ -754,9 +750,7 @@ private fun BrainVoiceTab(
                     SecureKeyVault.put(context, SecureKeyVault.KEY_GEMINI, geminiKey)
                     VisionPrefs.setGeminiModel(context, geminiModel)
                     SecureKeyVault.put(context, SecureKeyVault.KEY_OPENAI_COMPAT, openAiKey)
-                    VisionPrefs.setOpenAiUrl(context, openAiUrl)
                     VisionPrefs.setOpenAiModel(context, openAiModel)
-                    VisionPrefs.setLocalVlmUrl(context, localUrl)
                     VisionPrefs.setLocalVlmModel(context, localModel)
                     SecureKeyVault.put(context, SecureKeyVault.KEY_GITHUB_TOKEN, githubToken)
                     Toast.makeText(context, "Encrypted Vault & Router Saved!", Toast.LENGTH_SHORT).show()

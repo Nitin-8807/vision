@@ -41,7 +41,7 @@ object VisionVoicePipeline {
         val appCtx = context.applicationContext
         mainHandler.post {
             if (systemTts != null) return@post
-            systemTts = TextToSpeech(appCtx) { status ->
+            val init = TextToSpeech.OnInitListener { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     systemTtsReady = true
                     systemTts?.language = Locale("hi", "IN")
@@ -68,12 +68,29 @@ object VisionVoicePipeline {
                     })
                 }
             }
+            val engine = appCtx.getSharedPreferences("vision_tts", 0).getString("engine", null)
+            systemTts = TextToSpeech(appCtx, init, engine)
         }
     }
 
     /**
      * Non-blocking speech output so UI actions run in parallel without waiting for speech end.
      */
+    /** Phone mein installed agla TTS engine chuno. */
+    fun nextEngine(context: Context): String {
+        val engines = systemTts?.engines.orEmpty()
+        if (engines.isEmpty()) return "koi engine nahi mila"
+        val sp = context.getSharedPreferences("vision_tts", 0)
+        val current = sp.getString("engine", systemTts?.defaultEngine)
+        val next = engines[(engines.indexOfFirst { it.name == current } + 1) % engines.size]
+        sp.edit().putString("engine", next.name).apply()
+        systemTts?.shutdown()
+        systemTts = null
+        systemTtsReady = false
+        ensureTts(context)
+        return next.label
+    }
+
     fun speak(context: Context, text: String, onComplete: (() -> Unit)? = null) {
         val clean = OfflineNeuralTtsManager.cleanText(text)
         if (clean.isBlank()) {
@@ -120,13 +137,13 @@ object VisionVoicePipeline {
     }
 
     private fun speakSystem(text: String, onComplete: (() -> Unit)?) {
-        mainHandler.post {
+        mainHandler.postDelayed({
             if (systemTtsReady) {
                 VisionStateHub.setAgentState(AgentState.SPEAKING, "SPEAKING • SYSTEM TTS")
                 systemTts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vis_${System.currentTimeMillis()}")
             }
             onComplete?.invoke()
-        }
+        }, if (systemTtsReady) 0L else 1200L)
     }
 
     fun stopSpeaking() {

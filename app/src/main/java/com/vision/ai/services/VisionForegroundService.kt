@@ -57,6 +57,8 @@ class VisionForegroundService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var orb: com.vision.ai.overlay.FloatingOrb? = null
+
     override fun onCreate() {
         super.onCreate()
         startSilentForeground()
@@ -81,6 +83,8 @@ class VisionForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startSilentForeground()
         VisionStateHub.setServiceRunning(true)
+        if (orb == null) orb = com.vision.ai.overlay.FloatingOrb(this, com.vision.ai.overlay.QuickCommands(this, serviceScope))
+        orb?.show()
         return START_STICKY
     }
 
@@ -142,6 +146,7 @@ class VisionForegroundService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        orb?.hide()
         triggerEngine?.stop()
         serviceScope.cancel()
         VisionStateHub.setServiceRunning(false)
