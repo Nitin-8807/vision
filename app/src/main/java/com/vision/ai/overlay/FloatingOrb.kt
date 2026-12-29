@@ -10,7 +10,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import com.vision.ai.brain.VisionAgentEngine
 import com.vision.ai.voice.VisionVoicePipeline
 import kotlin.math.abs
 
@@ -54,9 +53,11 @@ class FloatingOrb(private val context: Context, private val commands: QuickComma
         view = orb
     }
 
-    private fun listen() = VisionVoicePipeline.startListening(context, onResult = { text ->
-        if (!commands.handle(text)) VisionAgentEngine.submitGoal(context, text)
-    })
+    private fun listen() {
+        VisionVoicePipeline.stopSpeaking()
+        WakeWord.armed = true
+        android.widget.Toast.makeText(context, "Boliye", android.widget.Toast.LENGTH_SHORT).show()
+    }
 
     fun hide() {
         view?.let { wm.removeView(it) }

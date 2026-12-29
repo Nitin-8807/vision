@@ -592,7 +592,6 @@ private fun BrainVoiceTab(
     var geminiModel by remember { mutableStateOf(VisionPrefs.getGeminiModel(context)) }
     var openAiKey by remember { mutableStateOf(SecureKeyVault.get(context, SecureKeyVault.KEY_OPENAI_COMPAT)) }
     var openAiModel by remember { mutableStateOf(VisionPrefs.getOpenAiModel(context)) }
-    var localModel by remember { mutableStateOf(VisionPrefs.getLocalVlmModel(context)) }
     var githubToken by remember { mutableStateOf(SecureKeyVault.get(context, SecureKeyVault.KEY_GITHUB_TOKEN)) }
     var forceOffline by remember { mutableStateOf(VisionPrefs.isForceOffline(context)) }
 
@@ -741,7 +740,6 @@ private fun BrainVoiceTab(
             VaultField("Gemini Model", geminiModel, palette, false) { geminiModel = it }
             VaultField("OpenAI-Compat Key (OpenRouter/NVIDIA)", openAiKey, palette, true) { openAiKey = it }
             VaultField("OpenAI-Compat Model", openAiModel, palette, false) { openAiModel = it }
-            VaultField("Local VLM Model", localModel, palette, false) { localModel = it }
             VaultField("Optional GitHub Token (Private Skills)", githubToken, palette, true) { githubToken = it }
 
             Spacer(Modifier.height(10.dp))
@@ -751,7 +749,6 @@ private fun BrainVoiceTab(
                     VisionPrefs.setGeminiModel(context, geminiModel)
                     SecureKeyVault.put(context, SecureKeyVault.KEY_OPENAI_COMPAT, openAiKey)
                     VisionPrefs.setOpenAiModel(context, openAiModel)
-                    VisionPrefs.setLocalVlmModel(context, localModel)
                     SecureKeyVault.put(context, SecureKeyVault.KEY_GITHUB_TOKEN, githubToken)
                     Toast.makeText(context, "Encrypted Vault & Router Saved!", Toast.LENGTH_SHORT).show()
                 },

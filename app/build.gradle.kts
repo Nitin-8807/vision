@@ -61,7 +61,7 @@ android {
         versionName = "4.0.0-jarvis-core"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a")
         }
 
         vectorDrawables {
@@ -101,6 +101,7 @@ android {
     }
 
     packaging {
+        jniLibs { useLegacyPackaging = true }
         resources {
             excludes += listOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
@@ -113,6 +114,8 @@ android {
 }
 
 dependencies {
+    implementation("com.alphacephei:vosk-android:0.3.47@aar")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
     implementation(files("libs/sherpa-onnx-$sherpaVersion.aar"))
     implementation("org.apache.commons:commons-compress:1.27.1")
 

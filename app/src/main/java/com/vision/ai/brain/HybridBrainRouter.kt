@@ -133,7 +133,7 @@ object HybridBrainRouter {
                     model = localModel,
                     systemPrompt = fullSystem,
                     userPrompt = prompt,
-                    imageBase64 = screenshotBase64
+                    imageBase64 = null
                 )
                 val parsed = extractJsonStrict(raw)
                 val ms = System.currentTimeMillis() - start

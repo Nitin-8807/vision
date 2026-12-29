@@ -19,6 +19,8 @@ class QuickCommands(private val context: Context, private val scope: CoroutineSc
         val t = raw.lowercase().trim()
         fun has(vararg w: String) = w.any { it in t }
         when {
+            has("sunna band", "सुनना बंद") -> { wake(false); say("Sunna band") }
+            has("sunna chalu", "सुनना चालू") -> { wake(true); say("Sun raha hoon") }
             has("ruk", "stop", "रुक", "बंद करो") -> { autoScroll?.cancel(); say("Ruk gaya") }
             has("reel", "रील") -> {
                 open("https://www.instagram.com/reels/", "com.instagram.android")
@@ -49,6 +51,9 @@ class QuickCommands(private val context: Context, private val scope: CoroutineSc
         }
         return true
     }
+
+    private fun wake(on: Boolean) =
+        context.getSharedPreferences("vision_tts", 0).edit().putBoolean("wake", on).apply()
 
     private fun startAutoScroll() {
         autoScroll?.cancel()

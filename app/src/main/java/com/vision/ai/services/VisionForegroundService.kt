@@ -59,6 +59,8 @@ class VisionForegroundService : Service() {
 
     private var orb: com.vision.ai.overlay.FloatingOrb? = null
 
+    private var wake: com.vision.ai.overlay.WakeWord? = null
+
     override fun onCreate() {
         super.onCreate()
         startSilentForeground()
@@ -85,6 +87,10 @@ class VisionForegroundService : Service() {
         VisionStateHub.setServiceRunning(true)
         if (orb == null) orb = com.vision.ai.overlay.FloatingOrb(this, com.vision.ai.overlay.QuickCommands(this, serviceScope))
         orb?.show()
+        if (wake == null && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            wake = com.vision.ai.overlay.WakeWord(this, com.vision.ai.overlay.QuickCommands(this, serviceScope)).also { it.start() }
+        }
+        serviceScope.launch(Dispatchers.IO) { com.vision.ai.brain.LocalLlm.start(this@VisionForegroundService) }
         return START_STICKY
     }
 
@@ -147,6 +153,8 @@ class VisionForegroundService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         orb?.hide()
+        wake?.stop()
+        com.vision.ai.brain.LocalLlm.stop()
         triggerEngine?.stop()
         serviceScope.cancel()
         VisionStateHub.setServiceRunning(false)
