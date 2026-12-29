@@ -1,6 +1,6 @@
-﻿id=vision_ai_privapp
-name=VISION AI System Brain
-version=v9.0
-versionCode=9
-author=VISION
-description=Installs VISION AI into /system/priv-app/ for Play Services-like unkillable persistence.
+id=vision_ai_privapp
+name=VISION AI Privileged System Brain
+version=v4.0.0
+versionCode=20
+author=VISION Open Source
+description=Installs VISION AI (com.vision.ai) into /system/priv-app/ with privileged permissions so it persists like a system-level JARVIS service on rooted Magisk/KernelSU devices.

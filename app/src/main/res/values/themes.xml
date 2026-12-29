@@ -1,6 +1,7 @@
-﻿<resources>
-    <style name="Theme.Vision" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#05070D</item>
-        <item name="android:navigationBarColor">#05070D</item>
+<resources>
+    <style name="Theme.VisionAI" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#030712</item>
+        <item name="android:statusBarColor">#030712</item>
+        <item name="android:navigationBarColor">#030712</item>
     </style>
 </resources>

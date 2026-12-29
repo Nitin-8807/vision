@@ -1,4 +1,6 @@
-﻿<resources>
+<resources>
     <string name="app_name">VISION</string>
-    <string name="accessibility_description">Enables VISION to read screen hierarchy, tap buttons, scroll, type, and run autonomous ReAct tasks.</string>
+    <string name="accessibility_label">VISION Autonomous Control</string>
+    <string name="accessibility_description">Allows VISION AI to read screen UI hierarchy, click, type, scroll, and capture screenshots to complete user goals autonomously.</string>
+    <string name="notification_label">VISION Notification Brain</string>
 </resources>
