@@ -31,7 +31,7 @@ data class BrainResponse(
 /**
  * Unblind-style resilient Hybrid Brain Router:
  * Online  -> Google Gemini 2.5 Flash -> Optional OpenAI-compatible cloud endpoint
- * Offline -> Local VLM endpoint (http://127.0.0.1:8080/v1/chat/completions) -> Offline Rule Engine
+ * Offline -> on-device GGUF model -> Offline Rule Engine
  * Never crashes on network loss or malformed JSON.
  */
 object HybridBrainRouter {
@@ -41,10 +41,6 @@ object HybridBrainRouter {
         .readTimeout(35, TimeUnit.SECONDS)
         .build()
 
-    private val localClient = OkHttpClient.Builder()
-        .connectTimeout(2, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .build()
 
     fun isNetworkOnline(context: Context): Boolean {
         if (VisionPrefs.isForceOffline(context)) return false
@@ -63,7 +59,8 @@ object HybridBrainRouter {
         screenshotBase64: String? = null,
         isAgentStep: Boolean = false
     ): BrainResponse = withContext(Dispatchers.IO) {
-        val fullSystem = systemPrompt + SkillRegistry.getAgentPromptAddon(context)
+        val persona = if (VisionPrefs.isUltronPersona(context)) "\nPersona: ULTRON (sharp, witty, loyal, natural Hinglish Indian tone, 1-2 crisp spoken lines, zero robotic phrasing)." else "\nPersona: JARVIS (calm, concise, executive tone)."
+        val fullSystem = systemPrompt + persona + SkillRegistry.getAgentPromptAddon(context)
         val errors = mutableListOf<String>()
         val online = isNetworkOnline(context)
 
@@ -119,32 +116,24 @@ object HybridBrainRouter {
             }
         }
 
-        // 3. Offline / Local VLM endpoint (Ollama / llama.cpp / Qwen3-VL)
-        run {
-            val localUrl = VisionPrefs.getLocalVlmUrl(context)
-            val localModel = VisionPrefs.getLocalVlmModel(context)
-            val localToken = SecureKeyVault.get(context, SecureKeyVault.KEY_LOCAL_VLM_TOKEN)
-            val start = System.currentTimeMillis()
-            try {
-                val raw = callOpenAiCompat(
-                    httpClient = localClient,
-                    url = localUrl,
-                    apiKey = localToken,
-                    model = localModel,
-                    systemPrompt = fullSystem,
-                    userPrompt = prompt,
-                    imageBase64 = null
+        // 3. On-device GGUF model. It can answer, but cannot control the phone.
+        // Wrapped in try/catch: native llama.cpp must never crash the app.
+        if (com.vision.ai.offline.OfflineLlmManager.activeModelPath.value != null) {
+            val reply = try {
+                com.vision.ai.offline.OfflineLlmManager.generateStreaming(
+                    userText = prompt.substringAfter("USER_GOAL: ").substringBefore("\n"),
+                    systemPrompt = "Reply briefly in Hinglish. You are offline and cannot perform phone actions; say so if asked to.",
+                    onToken = {}, onSentence = {}
                 )
-                val parsed = extractJsonStrict(raw)
-                val ms = System.currentTimeMillis() - start
-                VisionStateHub.setActiveBrain(BrainMode.OFFLINE_LOCAL_VLM)
-                VisionMemory.addTrace(context, "local_vlm", prompt, ms, parsed != null)
-                if (parsed != null) return@withContext BrainResponse(true, parsed, BrainMode.OFFLINE_LOCAL_VLM, ms)
-                errors.add("Local VLM returned malformed JSON.")
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
-                errors.add("LocalVLM: ${e.message?.take(60)}")
+                VisionStateHub.pushProactiveAlert("Offline LLM engine error: ${e.message.take(120)}")
+                ""
+            }
+            if (reply.isNotBlank()) {
+                VisionStateHub.setActiveBrain(BrainMode.OFFLINE_LOCAL_VLM)
+                val json = JSONObject().put("action", "finish")
+                    .put("params", JSONObject().put("message", reply).put("speak", reply))
+                return@withContext BrainResponse(true, json, BrainMode.OFFLINE_LOCAL_VLM, 0L)
             }
         }
 
@@ -152,7 +141,7 @@ object HybridBrainRouter {
         VisionStateHub.setActiveBrain(BrainMode.OFFLINE_RULES)
         if (isAgentStep) {
             val reason = if (errors.isEmpty()) {
-                "No AI API key configured and local VLM (127.0.0.1:8080) unreachable."
+                "No AI API key configured and no on-device model loaded."
             } else {
                 errors.joinToString(" | ").take(240)
             }
@@ -170,7 +159,7 @@ object HybridBrainRouter {
                 .put("action", "finish")
                 .put("params", JSONObject().put("message", instant.message).put("speak", instant.speakText))
         } else {
-            val errSummary = if (errors.isEmpty()) "Add a Gemini API key or start local VLM." else errors.first()
+            val errSummary = if (errors.isEmpty()) "Add a Gemini API key or load an offline model." else errors.first()
             JSONObject()
                 .put("thought", "Offline and no rule matched.")
                 .put("action", "error")

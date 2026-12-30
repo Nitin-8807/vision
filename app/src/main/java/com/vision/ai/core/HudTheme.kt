@@ -19,65 +19,14 @@ data class HudThemePalette(
  * Merged open-source HUD theme presets inspired by Duix-Avatar, OpenJarvis, and OpenUltron.
  */
 object HudThemes {
-    val VISION_CYAN = HudThemePalette(
-        id = "vision_cyan",
-        name = "VISION Cyan",
-        primary = Color(0xFF00E5FF),
-        secondary = Color(0xFF00B8D4),
-        accent = Color(0xFF00E676)
-    )
-    val JARVIS_ARC = HudThemePalette(
-        id = "jarvis_arc",
-        name = "JARVIS Arc Gold",
-        primary = Color(0xFFFFC107),
-        secondary = Color(0xFF00E5FF),
-        accent = Color(0xFFFF9100)
-    )
-    val ULTRON_CRIMSON = HudThemePalette(
-        id = "ultron_crimson",
-        name = "ULTRON Crimson",
-        primary = Color(0xFFFF1744),
-        secondary = Color(0xFFFF5252),
-        accent = Color(0xFFFF9100)
-    )
-    val MATRIX_EMERALD = HudThemePalette(
-        id = "matrix_emerald",
-        name = "EMERALD Core",
-        primary = Color(0xFF00E676),
-        secondary = Color(0xFF1DE9B6),
-        accent = Color(0xFF00E5FF)
-    )
-    val QUANTUM_VIOLET = HudThemePalette(
-        id = "quantum_violet",
-        name = "QUANTUM Violet",
-        primary = Color(0xFFBB86FC),
-        secondary = Color(0xFF7C4DFF),
-        accent = Color(0xFF00E5FF)
-    )
-    val STARK_ICE = HudThemePalette(
-        id = "stark_ice",
-        name = "STARK Ice",
-        primary = Color(0xFF80D8FF),
-        secondary = Color(0xFF40C4FF),
-        accent = Color(0xFFEA80FC)
-    )
-    val PULSE_MAGENTA = HudThemePalette(
-        id = "pulse_magenta",
-        name = "PULSE Magenta",
-        primary = Color(0xFFFF4081),
-        secondary = Color(0xFFE040FB),
-        accent = Color(0xFF00E5FF)
-    )
+    val ITACHI_GOLD = HudThemePalette("gold", "Gold", Color(0xFFFFC233), Color(0xFFFF9A1F), Color(0xFFFFE8B0),
+        background = Color(0xFF060302), surface = Color(0xFF1C0F06), surfaceElevated = Color(0xFF2B180A))
+    val CRIMSON = HudThemePalette("crimson", "Crimson", Color(0xFFFF3B4E), Color(0xFFC9182B), Color(0xFFFFB0A8),
+        background = Color(0xFF060203), surface = Color(0xFF1C070A), surfaceElevated = Color(0xFF2B0C11))
+    val CYAN = HudThemePalette("cyan", "Cyan", Color(0xFF00E5FF), Color(0xFF00B8D4), Color(0xFFB0F4FF),
+        background = Color(0xFF02060A), surface = Color(0xFF0B1424), surfaceElevated = Color(0xFF111E33))
 
-    val ALL: List<HudThemePalette> = listOf(
-        VISION_CYAN,
-        JARVIS_ARC,
-        ULTRON_CRIMSON,
-        MATRIX_EMERALD,
-        QUANTUM_VIOLET,
-        STARK_ICE,
-        PULSE_MAGENTA
-    )
+    val ALL = listOf(ITACHI_GOLD, CRIMSON, CYAN)
 
-    fun byId(id: String): HudThemePalette = ALL.firstOrNull { it.id == id } ?: VISION_CYAN
+    fun byId(id: String): HudThemePalette = ALL.firstOrNull { it.id == id } ?: ITACHI_GOLD
 }

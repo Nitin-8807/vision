@@ -21,7 +21,6 @@ object SecureKeyVault {
 
     const val KEY_GEMINI = "gemini_api_key"
     const val KEY_OPENAI_COMPAT = "openai_compat_key"
-    const val KEY_LOCAL_VLM_TOKEN = "local_vlm_token"
     const val KEY_GITHUB_TOKEN = "github_token"
 
     private fun getOrCreateKey(): SecretKey {
@@ -58,8 +57,12 @@ object SecureKeyVault {
             System.arraycopy(enc, 0, combined, iv.size, enc.size)
             prefs.edit().putString(keyName, "gcm:" + Base64.encodeToString(combined, Base64.NO_WRAP)).apply()
         } catch (_: Exception) {
-            // Avoid losing user config if device keystore fails unexpectedly
-            prefs.edit().putString(keyName, "plain:$trimmed").apply()
+            // Keystore unavailable: record the fact so the UI can warn the user.
+            // Do NOT silently store secrets in plaintext.
+            prefs.edit()
+                .putString(keyName, "")
+                .putBoolean("keystore_unavailable", true)
+                .apply()
         }
     }
 
@@ -80,6 +83,11 @@ object SecureKeyVault {
             ""
         }
     }
+
+    /** True if the Android Keystore failed and secrets could not be hardware-encrypted. */
+    fun isKeystoreUnavailable(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getBoolean("keystore_unavailable", false)
 
     fun summary(context: Context): String {
         val parts = mutableListOf<String>()

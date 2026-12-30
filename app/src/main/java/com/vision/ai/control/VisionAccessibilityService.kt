@@ -204,6 +204,7 @@ class VisionAccessibilityService : AccessibilityService() {
 
     fun performTap(x: Float, y: Float): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        if (com.vision.ai.core.VisionPrefs.isHoloCursorEnabled(this)) com.vision.ai.ui.VisionHoloCursor.moveAndPulse(x.toInt(), y.toInt(), "TAP")
         val path = Path().apply { moveTo(x.coerceAtLeast(1f), y.coerceAtLeast(1f)) }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, 90))
@@ -213,6 +214,7 @@ class VisionAccessibilityService : AccessibilityService() {
 
     fun performLongPress(x: Float, y: Float, durationMs: Long = 750L): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        if (com.vision.ai.core.VisionPrefs.isHoloCursorEnabled(this)) com.vision.ai.ui.VisionHoloCursor.moveAndPulse(x.toInt(), y.toInt(), "TAP")
         val path = Path().apply { moveTo(x.coerceAtLeast(1f), y.coerceAtLeast(1f)) }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs))
@@ -222,6 +224,7 @@ class VisionAccessibilityService : AccessibilityService() {
 
     fun performSwipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long = 380L): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        if (com.vision.ai.core.VisionPrefs.isHoloCursorEnabled(this)) com.vision.ai.ui.VisionHoloCursor.moveAndPulse(x2.toInt(), y2.toInt(), "SWIPE")
         val path = Path().apply {
             moveTo(x1.coerceAtLeast(1f), y1.coerceAtLeast(1f))
             lineTo(x2.coerceAtLeast(1f), y2.coerceAtLeast(1f))

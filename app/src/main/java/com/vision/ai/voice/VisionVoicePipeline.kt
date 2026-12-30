@@ -35,13 +35,16 @@ object VisionVoicePipeline {
     private var systemTts: TextToSpeech? = null
     private var systemTtsReady = false
     private var speakJob: Job? = null
+    @Volatile private var isSpeaking = false
+    private var alwaysListeningJob: Job? = null
+    private var alwaysListeningActive = false
 
     fun ensureTts(context: Context) {
         if (systemTts != null) return
         val appCtx = context.applicationContext
         mainHandler.post {
             if (systemTts != null) return@post
-            val init = TextToSpeech.OnInitListener { status ->
+            systemTts = TextToSpeech(appCtx) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     systemTtsReady = true
                     systemTts?.language = Locale("hi", "IN")
@@ -53,6 +56,7 @@ object VisionVoicePipeline {
 
                         override fun onDone(utteranceId: String?) {
                             VisionStateHub.setVoiceAmplitude(0f)
+                            isSpeaking = false
                             if (VisionStateHub.agentState.value == AgentState.SPEAKING) {
                                 VisionStateHub.setAgentState(AgentState.IDLE, "VISION READY")
                             }
@@ -61,6 +65,7 @@ object VisionVoicePipeline {
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
                             VisionStateHub.setVoiceAmplitude(0f)
+                            isSpeaking = false
                             if (VisionStateHub.agentState.value == AgentState.SPEAKING) {
                                 VisionStateHub.setAgentState(AgentState.IDLE, "VISION READY")
                             }
@@ -68,29 +73,12 @@ object VisionVoicePipeline {
                     })
                 }
             }
-            val engine = appCtx.getSharedPreferences("vision_tts", 0).getString("engine", null)
-            systemTts = TextToSpeech(appCtx, init, engine)
         }
     }
 
     /**
      * Non-blocking speech output so UI actions run in parallel without waiting for speech end.
      */
-    /** Phone mein installed agla TTS engine chuno. */
-    fun nextEngine(context: Context): String {
-        val engines = systemTts?.engines.orEmpty()
-        if (engines.isEmpty()) return "koi engine nahi mila"
-        val sp = context.getSharedPreferences("vision_tts", 0)
-        val current = sp.getString("engine", systemTts?.defaultEngine)
-        val next = engines[(engines.indexOfFirst { it.name == current } + 1) % engines.size]
-        sp.edit().putString("engine", next.name).apply()
-        systemTts?.shutdown()
-        systemTts = null
-        systemTtsReady = false
-        ensureTts(context)
-        return next.label
-    }
-
     fun speak(context: Context, text: String, onComplete: (() -> Unit)? = null) {
         val clean = OfflineNeuralTtsManager.cleanText(text)
         if (clean.isBlank()) {
@@ -101,8 +89,22 @@ object VisionVoicePipeline {
         stopSpeaking()
         ensureTts(appCtx)
 
-        val useNeural = VisionPrefs.getNeuralVoiceEnabled(appCtx) &&
+        // Fast preinstalled System TTS is the default voice (Maya AI style instant response).
+        // Neural Supertonic 3 is used only when the user explicitly prefers HD voice.
+        val useNeural = VisionPrefs.isNeuralVoicePreferred(appCtx) &&
+            VisionPrefs.getNeuralVoiceEnabled(appCtx) &&
             OfflineNeuralTtsManager.isModelReady(appCtx)
+
+        // Downloaded neural voice (Kokoro/Piper) only when user prefers HD neural voice
+        if (useNeural && com.vision.ai.models.DownloadedVoice.dir(appCtx) != null) {
+            isSpeaking = true
+            speakJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                if (com.vision.ai.models.DownloadedVoice.speak(appCtx, clean)) onComplete?.invoke()
+                else com.vision.ai.models.ModelHub.select(appCtx, "tts_dir", "")
+                isSpeaking = false
+            }
+            return
+        }
 
         if (useNeural) {
             speakJob = scope.launch {
@@ -114,12 +116,14 @@ object VisionVoicePipeline {
                     steps = VisionPrefs.getNeuralSteps(appCtx),
                     langMode = VisionPrefs.getNeuralLangMode(appCtx),
                     onStarted = {
+                        isSpeaking = true
                         VisionStateHub.setAgentState(AgentState.SPEAKING, "SPEAKING • NEURAL 24kHz")
                     },
                     onAmplitude = { amp ->
                         VisionStateHub.setVoiceAmplitude(amp)
                     },
                     onFinished = {
+                        isSpeaking = false
                         VisionStateHub.setVoiceAmplitude(0f)
                         if (VisionStateHub.agentState.value == AgentState.SPEAKING) {
                             VisionStateHub.setAgentState(AgentState.IDLE, "VISION READY")
@@ -137,32 +141,42 @@ object VisionVoicePipeline {
     }
 
     private fun speakSystem(text: String, onComplete: (() -> Unit)?) {
-        mainHandler.postDelayed({
+        mainHandler.post {
             if (systemTtsReady) {
+                isSpeaking = true
                 VisionStateHub.setAgentState(AgentState.SPEAKING, "SPEAKING • SYSTEM TTS")
                 systemTts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vis_${System.currentTimeMillis()}")
+                // Auto-clear speaking flag after a reasonable timeout (TTS callback may not fire on all devices)
+                mainHandler.postDelayed({ isSpeaking = false }, 5000L)
             }
             onComplete?.invoke()
-        }, if (systemTtsReady) 0L else 1200L)
+        }
     }
 
     fun stopSpeaking() {
+        com.vision.ai.models.DownloadedVoice.stop()
         speakJob?.cancel()
         speakJob = null
         OfflineNeuralTtsManager.stop()
-        try { systemTts?.stop() } catch (_: Exception) {}
+        // Smooth stop: only call stop() if TTS is actively speaking, avoids beep/click
+        try { if (isSpeaking) systemTts?.stop() } catch (_: Exception) {}
+        isSpeaking = false
         VisionStateHub.setVoiceAmplitude(0f)
     }
 
     /**
      * Starts listening with immediate barge-in (interrupts active speech instantly).
+     * No beep: only stops TTS if something is actually speaking.
      */
     fun startListening(
         context: Context,
         onResult: (String) -> Unit,
         onError: (String) -> Unit = {}
     ) {
-        stopSpeaking() // Freefall barge-in
+        // Only interrupt if TTS is actually active — avoids audible click/beep on silent stop
+        if (isSpeaking || systemTtsReady) {
+            stopSpeaking()
+        }
         val appCtx = context.applicationContext
         mainHandler.post {
             try {
@@ -249,5 +263,89 @@ object VisionVoicePipeline {
             } catch (_: Exception) {}
             VisionStateHub.setVoiceAmplitude(0f)
         }
+    }
+
+    /** Background wake-word loop: keeps mic open in the foreground service and submits heard text to the agent. */
+    fun startAlwaysListening(context: Context) {
+        if (alwaysListeningActive) return
+        alwaysListeningActive = true
+        val appCtx = context.applicationContext
+        alwaysListeningJob = scope.launch {
+            while (alwaysListeningActive && isActive) {
+                try {
+                    withContext(Dispatchers.Main) {
+                        if (!SpeechRecognizer.isRecognitionAvailable(appCtx)) {
+                            alwaysListeningActive = false
+                            return@launch
+                        }
+                        speechRecognizer?.destroy()
+                        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(appCtx).apply {
+                            setRecognitionListener(object : RecognitionListener {
+                                override fun onReadyForSpeech(params: Bundle?) {
+                                    VisionStateHub.setAgentState(AgentState.LISTENING, "ALWAYS LISTENING...")
+                                }
+                                override fun onBeginningOfSpeech() { stopSpeaking() }
+                                override fun onRmsChanged(rmsdB: Float) {
+                                    val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                                    VisionStateHub.setVoiceAmplitude(normalized)
+                                }
+                                override fun onBufferReceived(buffer: ByteArray?) {}
+                                override fun onEndOfSpeech() {
+                                    VisionStateHub.setVoiceAmplitude(0f)
+                                    VisionStateHub.setAgentState(AgentState.THINKING, "PROCESSING...")
+                                }
+                                override fun onError(error: Int) {
+                                    VisionStateHub.setVoiceAmplitude(0f)
+                                    // Restart immediately — never stop listening
+                                    if (alwaysListeningActive) {
+                                        mainHandler.postDelayed({ startAlwaysListening(context) }, 800L)
+                                    }
+                                    VisionStateHub.setAgentState(AgentState.IDLE, "VISION READY")
+                                }
+                                override fun onResults(results: Bundle?) {
+                                    val text = results
+                                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                        ?.firstOrNull()
+                                        ?.trim()
+                                        .orEmpty()
+                                    VisionStateHub.setVoiceAmplitude(0f)
+                                    if (text.isNotEmpty()) {
+                                        VisionStateHub.setAgentState(AgentState.IDLE, "VISION READY")
+                                        VisionAgentEngine.submitGoal(appCtx, text, includeScreenshots = false)
+                                    }
+                                    // Restart for continuous listening
+                                    if (alwaysListeningActive) {
+                                        mainHandler.postDelayed({ startAlwaysListening(context) }, 600L)
+                                    }
+                                }
+                                override fun onPartialResults(partialResults: Bundle?) {}
+                                override fun onEvent(eventType: Int, params: Bundle?) {}
+                            })
+                        }
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                        }
+                        speechRecognizer?.startListening(intent)
+                    }
+                } catch (e: Exception) {
+                    VisionStateHub.setAgentState(AgentState.IDLE, "VISION READY")
+                    if (alwaysListeningActive) {
+                        mainHandler.postDelayed({ startAlwaysListening(context) }, 2000L)
+                    }
+                }
+            }
+        }
+    }
+
+    fun stopAlwaysListening() {
+        alwaysListeningActive = false
+        alwaysListeningJob?.cancel()
+        alwaysListeningJob = null
+        stopListening()
+        VisionStateHub.setVoiceAmplitude(0f)
+        VisionStateHub.setAgentState(AgentState.IDLE, "VISION READY")
     }
 }

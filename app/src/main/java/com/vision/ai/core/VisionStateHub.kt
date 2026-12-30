@@ -17,9 +17,9 @@ enum class AgentState {
 }
 
 enum class BrainMode(val label: String) {
-    ONLINE_GEMINI("Gemini 2.5 Flash"),
+    ONLINE_GEMINI("Gemini 3.5 Flash-Lite"),
     ONLINE_OPENAI("Cloud OpenAI-Compat"),
-    OFFLINE_LOCAL_VLM("Local VLM (Offline)"),
+    OFFLINE_LOCAL_VLM("On-device LLM"),
     OFFLINE_RULES("Offline Rule Engine")
 }
 
@@ -82,7 +82,7 @@ object VisionStateHub {
     private val _proactiveAlerts = MutableStateFlow<List<String>>(emptyList())
     val proactiveAlerts: StateFlow<List<String>> = _proactiveAlerts.asStateFlow()
 
-    private val _activeTheme = MutableStateFlow(HudThemes.VISION_CYAN)
+    private val _activeTheme = MutableStateFlow(HudThemes.ITACHI_GOLD)
     val activeTheme: StateFlow<HudThemePalette> = _activeTheme.asStateFlow()
 
     private val _lastError = MutableStateFlow<String?>(null)

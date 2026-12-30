@@ -32,7 +32,7 @@ object GitHubSkillInstaller {
         "torch_on", "torch_off", "set_volume", "volume_up", "volume_down",
         "brightness", "wifi_settings", "bluetooth_settings", "open_app",
         "back", "home", "recents", "notifications", "media_control",
-        "set_timer", "search_files", "speak", "weather"
+        "set_timer", "search_files", "speak"
     )
 
     suspend fun installFromInput(context: Context, rawInput: String): Result<InstalledSkill> = withContext(Dispatchers.IO) {

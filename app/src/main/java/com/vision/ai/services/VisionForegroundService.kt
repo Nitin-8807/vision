@@ -12,9 +12,12 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.vision.ai.MainActivity
 import com.vision.ai.R
+import com.vision.ai.control.VisionAccessibilityService
+import com.vision.ai.core.VisionPrefs
 import com.vision.ai.core.VisionStateHub
 import com.vision.ai.voice.OfflineNeuralTtsManager
 import com.vision.ai.voice.VisionVoicePipeline
@@ -22,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -54,17 +58,15 @@ class VisionForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var triggerEngine: ProactiveTriggerEngine? = null
+    private var accessibilityWatchdogJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    private var orb: com.vision.ai.overlay.FloatingOrb? = null
-
-    private var wake: com.vision.ai.overlay.WakeWord? = null
 
     override fun onCreate() {
         super.onCreate()
         startSilentForeground()
         VisionStateHub.setServiceRunning(true)
+        if (com.vision.ai.core.VisionPrefs.isFloatingOrbEnabled(this)) com.vision.ai.ui.VisionFloatingOrb.show(this)
 
         // Warm up offline neural TTS silently if model is installed
         if (OfflineNeuralTtsManager.isModelReady(this)) {
@@ -80,17 +82,57 @@ class VisionForegroundService : Service() {
                 VisionVoicePipeline.speak(this, msg)
             }
         ).also { it.start() }
+
+        // Always-listening wake-word (background mic loop)
+        if (VisionPrefs.isAlwaysListeningEnabled(this)) {
+            VisionVoicePipeline.startAlwaysListening(this)
+        }
+
+        // Accessibility watchdog: nag + auto-restart prompt if service turns off
+        if (VisionPrefs.isAccessibilityWatchdogEnabled(this)) {
+            accessibilityWatchdogJob = serviceScope.launch {
+                while (isActive) {
+                    delay(15_000L)
+                    if (VisionAccessibilityService.instance == null) {
+                        VisionStateHub.pushProactiveAlert("Accessibility service OFF — VISION cannot see screen. Turn it on in Settings.")
+                        // Post a high-priority notification to bring user attention
+                        val nm = getSystemService(NotificationManager::class.java)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val ch = NotificationChannel(
+                                "vision_acc_watchdog",
+                                "VISION Accessibility Watchdog",
+                                NotificationManager.IMPORTANCE_HIGH
+                            ).apply { description = "Accessibility service turned off — tap to re-enable" }
+                            nm.createNotificationChannel(ch)
+                        }
+                        val openIntent = PendingIntent.getActivity(
+                            this@VisionForegroundService, 0,
+                            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            Notification.Builder(this@VisionForegroundService, "vision_acc_watchdog")
+                        } else {
+                            Notification.Builder(this@VisionForegroundService)
+                        }
+                        val notif = builder
+                            .setContentTitle("VISION: Accessibility Off")
+                            .setContentText("Tap to enable Accessibility service for screen control")
+                            .setSmallIcon(R.drawable.ic_vision_notif)
+                            .setContentIntent(openIntent)
+                            .setAutoCancel(true)
+                            .setPriority(Notification.PRIORITY_HIGH)
+                            .build()
+                        nm.notify(1002, notif)
+                    }
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startSilentForeground()
-        VisionStateHub.setServiceRunning(true)
-        if (orb == null) orb = com.vision.ai.overlay.FloatingOrb(this, com.vision.ai.overlay.QuickCommands(this, serviceScope))
-        orb?.show()
-        if (wake == null && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            wake = com.vision.ai.overlay.WakeWord(this, com.vision.ai.overlay.QuickCommands(this, serviceScope)).also { it.start() }
-        }
-        serviceScope.launch(Dispatchers.IO) { com.vision.ai.brain.LocalLlm.start(this@VisionForegroundService) }
+        VisionStateHub.setServiceRunning(true); if (com.vision.ai.core.VisionPrefs.isFloatingOrbEnabled(this)) com.vision.ai.ui.VisionFloatingOrb.show(this)
         return START_STICKY
     }
 
@@ -142,7 +184,7 @@ class VisionForegroundService : Service() {
             } else {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             }
-            startForeground(NOTIF_ID, notif, fgsType)
+            try { startForeground(NOTIF_ID, notif, fgsType) } catch (_: Exception) { try { startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) } catch (_: Exception) {} }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, notif)
         } else {
@@ -152,10 +194,9 @@ class VisionForegroundService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        orb?.hide()
-        wake?.stop()
-        com.vision.ai.brain.LocalLlm.stop()
-        triggerEngine?.stop()
+        VisionVoicePipeline.stopAlwaysListening()
+        accessibilityWatchdogJob?.cancel()
+        com.vision.ai.ui.VisionFloatingOrb.hide(); triggerEngine?.stop()
         serviceScope.cancel()
         VisionStateHub.setServiceRunning(false)
     }

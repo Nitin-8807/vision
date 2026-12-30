@@ -6,11 +6,9 @@ import android.content.SharedPreferences
 object VisionPrefs {
     private const val PREF_NAME = "vision_ai_prefs"
 
-    const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+    const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
     const val DEFAULT_OPENAI_URL = "https://openrouter.ai/api/v1/chat/completions"
     const val DEFAULT_OPENAI_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
-    const val DEFAULT_LOCAL_VLM_URL = "http://127.0.0.1:8080/v1/chat/completions"
-    const val DEFAULT_LOCAL_VLM_MODEL = "qwen3-vl"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -25,11 +23,7 @@ object VisionPrefs {
     fun getOpenAiModel(c: Context): String = prefs(c).getString("openai_model", DEFAULT_OPENAI_MODEL) ?: DEFAULT_OPENAI_MODEL
     fun setOpenAiModel(c: Context, v: String) = prefs(c).edit().putString("openai_model", v.trim().ifEmpty { DEFAULT_OPENAI_MODEL }).apply()
 
-    fun getLocalVlmUrl(c: Context): String = prefs(c).getString("local_vlm_url", DEFAULT_LOCAL_VLM_URL) ?: DEFAULT_LOCAL_VLM_URL
-    fun setLocalVlmUrl(c: Context, v: String) = prefs(c).edit().putString("local_vlm_url", v.trim().ifEmpty { DEFAULT_LOCAL_VLM_URL }).apply()
 
-    fun getLocalVlmModel(c: Context): String = prefs(c).getString("local_vlm_model", DEFAULT_LOCAL_VLM_MODEL) ?: DEFAULT_LOCAL_VLM_MODEL
-    fun setLocalVlmModel(c: Context, v: String) = prefs(c).edit().putString("local_vlm_model", v.trim().ifEmpty { DEFAULT_LOCAL_VLM_MODEL }).apply()
 
     fun isForceOffline(c: Context): Boolean = prefs(c).getBoolean("force_offline", false)
     fun setForceOffline(c: Context, v: Boolean) = prefs(c).edit().putBoolean("force_offline", v).apply()
@@ -46,8 +40,8 @@ object VisionPrefs {
     fun isProactiveNotifEnabled(c: Context): Boolean = prefs(c).getBoolean("proactive_notif", true)
     fun setProactiveNotifEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("proactive_notif", v).apply()
 
-    fun getThemeId(c: Context): String = prefs(c).getString("hud_theme_id", HudThemes.VISION_CYAN.id) ?: HudThemes.VISION_CYAN.id
-    fun setThemeId(c: Context, id: String) = prefs(c).edit().putString("hud_theme_id", id).apply()
+    fun getThemeId(c: Context): String = prefs(c).getString("hud_theme_v2", HudThemes.ITACHI_GOLD.id) ?: HudThemes.ITACHI_GOLD.id
+    fun setThemeId(c: Context, id: String) = prefs(c).edit().putString("hud_theme_v2", id).apply()
 
     fun getNeuralVoiceEnabled(c: Context): Boolean = prefs(c).getBoolean("neural_tts_enabled", true)
     fun setNeuralVoiceEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("neural_tts_enabled", v).apply()
@@ -63,4 +57,23 @@ object VisionPrefs {
 
     fun getNeuralLangMode(c: Context): String = prefs(c).getString("neural_lang_mode", "auto") ?: "auto"
     fun setNeuralLangMode(c: Context, v: String) = prefs(c).edit().putString("neural_lang_mode", v).apply()
+
+    fun isUltronPersona(c: Context): Boolean = prefs(c).getBoolean("ultron_persona", true)
+    fun setUltronPersona(c: Context, v: Boolean) = prefs(c).edit().putBoolean("ultron_persona", v).apply()
+    fun isHoloCursorEnabled(c: Context): Boolean = prefs(c).getBoolean("holo_cursor", true)
+    fun setHoloCursorEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("holo_cursor", v).apply()
+    fun isFloatingOrbEnabled(c: Context): Boolean = prefs(c).getBoolean("floating_orb", true)
+    fun setFloatingOrbEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("floating_orb", v).apply()
+
+    /** Always-listening wake-word mode: keeps mic open in foreground service */
+    fun isAlwaysListeningEnabled(c: Context): Boolean = prefs(c).getBoolean("always_listening", false)
+    fun setAlwaysListeningEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("always_listening", v).apply()
+
+    /** Use fast preinstalled System TTS as default voice (Maya AI style instant response) */
+    fun isNeuralVoicePreferred(c: Context): Boolean = prefs(c).getBoolean("neural_voice_preferred", false)
+    fun setNeuralVoicePreferred(c: Context, v: Boolean) = prefs(c).edit().putBoolean("neural_voice_preferred", v).apply()
+
+    /** Accessibility watchdog: auto-nag when service turns off */
+    fun isAccessibilityWatchdogEnabled(c: Context): Boolean = prefs(c).getBoolean("accessibility_watchdog", true)
+    fun setAccessibilityWatchdogEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("accessibility_watchdog", v).apply()
 }

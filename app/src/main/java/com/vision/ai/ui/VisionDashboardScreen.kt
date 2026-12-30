@@ -55,6 +55,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,8 +99,7 @@ import java.util.Locale
 private enum class VisionTab(val label: String) {
     CORE("CORE"),
     AGENT("AGENT"),
-    BRAIN("BRAIN"),
-    SYSTEM("SYSTEM")
+    SETTINGS("SETTINGS")
 }
 
 @Composable
@@ -124,11 +125,10 @@ fun VisionDashboardScreen(
     val skillsVersion by VisionStateHub.skillsVersion.collectAsState()
 
     var currentTab by remember { mutableStateOf(VisionTab.CORE) }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.background)
+            .background(Color.Transparent)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // Top Telemetry Bar
@@ -184,27 +184,25 @@ fun VisionDashboardScreen(
                 val icon = when (tab) {
                     VisionTab.CORE -> Icons.Default.AutoAwesome
                     VisionTab.AGENT -> Icons.Default.Psychology
-                    VisionTab.BRAIN -> Icons.Default.Memory
-                    VisionTab.SYSTEM -> Icons.Default.Settings
+                    VisionTab.SETTINGS -> Icons.Default.Settings
                 }
-                Row(
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) palette.primary.copy(alpha = 0.22f) else palette.surface)
+                        .background(if (selected) palette.primary.copy(alpha = 0.22f) else palette.surface.copy(alpha = 0.72f))
                         .border(1.dp, if (selected) palette.primary else palette.primary.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
                         .clickable { currentTab = tab }
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(icon, contentDescription = tab.label, tint = if (selected) palette.primary else palette.textMuted, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(tab.label, color = if (selected) palette.primary else palette.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Icon(icon, contentDescription = tab.label, tint = if (selected) palette.primary else palette.textMuted, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Text(tab.label, color = if (selected) palette.primary else palette.textMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
-
         // Main Body
         Box(modifier = Modifier.weight(1f)) {
             when (currentTab) {
@@ -224,19 +222,21 @@ fun VisionDashboardScreen(
                     stepLogs = stepLogs,
                     skillsVersion = skillsVersion
                 )
-                VisionTab.BRAIN -> BrainVoiceTab(
-                    context = context,
-                    palette = palette,
-                    scope = scope
-                )
-                VisionTab.SYSTEM -> SystemDashboardTab(
-                    context = context,
-                    palette = palette,
-                    serviceRunning = serviceRunning,
-                    notifications = notifications,
-                    onRequestRuntimePerms = onRequestRuntimePerms,
-                    onRequestBatteryExemption = onRequestBatteryExemption
-                )
+                VisionTab.SETTINGS -> Column {
+                    var section by remember { mutableStateOf("PHONE") }
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("PHONE", "AI", "OFFLINE", "VOICE", "DOWNLOADS", "BROWSE", "LOOK").forEach { name ->
+                            CyberChip(name, palette, selected = section == name) { section = name }
+                        }
+                    }
+                    when (section) {
+                        "PHONE" -> SystemDashboardTab(context, palette, serviceRunning, notifications, onRequestRuntimePerms, onRequestBatteryExemption)
+                        "OFFLINE" -> OfflineModelsSheet(palette = palette) {}
+                        "DOWNLOADS" -> DownloadsScreen(palette)
+                        "BROWSE" -> BrowseScreen(palette)
+                        else -> key(section) { BrainVoiceTab(context, palette, scope, section) }
+                    }
+                }
             }
         }
     }
@@ -349,7 +349,7 @@ private fun CoreHudTab(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf("Torch on", "Torch off", "Battery", "Notifications", "Movie time", "Find PDF", "Time").forEach { chip ->
+                listOf("Torch on", "Torch off", "Battery", "Notifications", "Movie time", "Find PDF", "Time", "Open camera", "Open hotspot").forEach { chip ->
                     CyberChip(chip, palette) { VisionAgentEngine.submitGoal(context, chip) }
                 }
             }
@@ -586,11 +586,13 @@ private fun AgentSkillsTab(
 private fun BrainVoiceTab(
     context: Context,
     palette: com.vision.ai.core.HudThemePalette,
-    scope: kotlinx.coroutines.CoroutineScope
+    scope: kotlinx.coroutines.CoroutineScope,
+    section: String
 ) {
     var geminiKey by remember { mutableStateOf(SecureKeyVault.get(context, SecureKeyVault.KEY_GEMINI)) }
     var geminiModel by remember { mutableStateOf(VisionPrefs.getGeminiModel(context)) }
     var openAiKey by remember { mutableStateOf(SecureKeyVault.get(context, SecureKeyVault.KEY_OPENAI_COMPAT)) }
+    var openAiUrl by remember { mutableStateOf(VisionPrefs.getOpenAiUrl(context)) }
     var openAiModel by remember { mutableStateOf(VisionPrefs.getOpenAiModel(context)) }
     var githubToken by remember { mutableStateOf(SecureKeyVault.get(context, SecureKeyVault.KEY_GITHUB_TOKEN)) }
     var forceOffline by remember { mutableStateOf(VisionPrefs.isForceOffline(context)) }
@@ -610,8 +612,8 @@ private fun BrainVoiceTab(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 7-Color Open-Source Merged HUD Themes
-        GlassCard(palette) {
-            SectionHeader("HUD Color Theme (Merged Presets)", palette)
+        if (section == "LOOK") GlassCard(palette) {
+            SectionHeader("HUD Colour", palette)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -626,7 +628,32 @@ private fun BrainVoiceTab(
         }
 
         // Offline Hyper-Realistic Neural Voice (Supertonic 3)
-        GlassCard(palette, borderColor = Color(0x6600E676)) {
+        if (section == "VOICE") GlassCard(palette) {
+            SectionHeader("Kokoro Voice", palette)
+            var dir by remember { mutableStateOf(com.vision.ai.models.ModelHub.selected(context, "tts_dir")) }
+            val kokoro = com.vision.ai.offline.OfflinePaths.ttsKokoroDir(context)
+            val dlState by com.vision.ai.offline.ResumableModelDownloader.state.collectAsState()
+            if (kokoro.walkTopDown().none { it.name == "voices.bin" }) {
+                Button(onClick = {
+                    val spec = com.vision.ai.offline.OfflineModelCatalog.VOICE_MODELS.first { it.id == "kokoro_82m_int8" }
+                    com.vision.ai.offline.ResumableModelDownloader.start(context, spec) {}
+                }) { Text("DOWNLOAD KOKORO (130 MB)") }
+                Text(dlState.message, color = palette.textMuted, fontSize = 11.sp)
+            } else {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Hindi F" to "31", "Hindi M" to "33", "English M" to "11").forEach { (label, sid) ->
+                        CyberChip(label, palette, selected = dir == kokoro.path && com.vision.ai.models.ModelHub.selected(context, "tts_sid") == sid) {
+                            com.vision.ai.models.ModelHub.select(context, "tts_sid", sid)
+                            com.vision.ai.models.ModelHub.select(context, "tts_dir", kokoro.path)
+                            dir = kokoro.path
+                            VisionVoicePipeline.speak(context, "Kokoro voice ready.")
+                        }
+                    }
+                }
+            }
+            if (dir.isNotEmpty()) TextButton(onClick = { com.vision.ai.models.ModelHub.select(context, "tts_dir", ""); dir = "" }) { Text("SUPERTONIC PAR WAPAS") }
+        }
+        if (section == "VOICE") GlassCard(palette, borderColor = Color(0x6600E676)) {
             SectionHeader("Offline Neural Voice (Supertonic 3 • 24 kHz)", palette, "Hindi + English, 10 studio voices, 100% offline after download")
             Text(dlStatus, color = if (neuralReady) Color(0xFF00E676) else Color(0xFFFFC107), fontSize = 12.sp)
             if (downloading) {
@@ -723,7 +750,7 @@ private fun BrainVoiceTab(
         }
 
         // Hybrid Brain Router & Encrypted Key Vault
-        GlassCard(palette) {
+        if (section == "AI") GlassCard(palette) {
             SectionHeader("Hybrid Brain Router (Encrypted Vault)", palette, "Android Keystore AES-256-GCM")
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Force Offline Mode", color = palette.textPrimary, fontSize = 13.sp)
@@ -739,6 +766,7 @@ private fun BrainVoiceTab(
             VaultField("Gemini API Key", geminiKey, palette, true) { geminiKey = it }
             VaultField("Gemini Model", geminiModel, palette, false) { geminiModel = it }
             VaultField("OpenAI-Compat Key (OpenRouter/NVIDIA)", openAiKey, palette, true) { openAiKey = it }
+            VaultField("OpenAI-Compat URL", openAiUrl, palette, false) { openAiUrl = it }
             VaultField("OpenAI-Compat Model", openAiModel, palette, false) { openAiModel = it }
             VaultField("Optional GitHub Token (Private Skills)", githubToken, palette, true) { githubToken = it }
 
@@ -748,6 +776,7 @@ private fun BrainVoiceTab(
                     SecureKeyVault.put(context, SecureKeyVault.KEY_GEMINI, geminiKey)
                     VisionPrefs.setGeminiModel(context, geminiModel)
                     SecureKeyVault.put(context, SecureKeyVault.KEY_OPENAI_COMPAT, openAiKey)
+                    VisionPrefs.setOpenAiUrl(context, openAiUrl)
                     VisionPrefs.setOpenAiModel(context, openAiModel)
                     SecureKeyVault.put(context, SecureKeyVault.KEY_GITHUB_TOKEN, githubToken)
                     Toast.makeText(context, "Encrypted Vault & Router Saved!", Toast.LENGTH_SHORT).show()
@@ -936,12 +965,32 @@ private fun SystemDashboardTab(
         }
 
         GlassCard(palette, borderColor = palette.primary.copy(alpha = 0.2f)) {
-            SectionHeader("Magisk / KernelSU System Module", palette)
-            Text(
-                "Rooted users can flash the included `magisk-module/` folder (place `app-debug.apk` as `system/priv-app/VisionAI/VisionAI.apk`) to install VISION as a privileged unkillable system app.",
-                color = palette.textMuted,
-                fontSize = 11.sp
-            )
+            SectionHeader("Assistant", palette)
+            var orb by remember { mutableStateOf(VisionPrefs.isFloatingOrbEnabled(context)) }
+            var cursor by remember { mutableStateOf(VisionPrefs.isHoloCursorEnabled(context)) }
+            var ultron by remember { mutableStateOf(VisionPrefs.isUltronPersona(context)) }
+            var alwaysListening by remember { mutableStateOf(VisionPrefs.isAlwaysListeningEnabled(context)) }
+            var accWatchdog by remember { mutableStateOf(VisionPrefs.isAccessibilityWatchdogEnabled(context)) }
+            var neuralPreferred by remember { mutableStateOf(VisionPrefs.isNeuralVoicePreferred(context)) }
+
+            TriggerToggle("Floating orb", orb) {
+                orb = it; VisionPrefs.setFloatingOrbEnabled(context, it)
+                if (it) com.vision.ai.ui.VisionFloatingOrb.show(context) else com.vision.ai.ui.VisionFloatingOrb.hide()
+            }
+            TriggerToggle("Tap cursor", cursor) { cursor = it; VisionPrefs.setHoloCursorEnabled(context, it) }
+            TriggerToggle("Witty Hinglish persona", ultron) { ultron = it; VisionPrefs.setUltronPersona(context, it) }
+            TriggerToggle("Always Listening (Wake Word)", alwaysListening) {
+                alwaysListening = it; VisionPrefs.setAlwaysListeningEnabled(context, it)
+                if (it) com.vision.ai.voice.VisionVoicePipeline.startAlwaysListening(context)
+                else com.vision.ai.voice.VisionVoicePipeline.stopAlwaysListening()
+            }
+            TriggerToggle("Accessibility Watchdog (Auto Restart Nag)", accWatchdog) {
+                accWatchdog = it; VisionPrefs.setAccessibilityWatchdogEnabled(context, it)
+            }
+            TriggerToggle("HD Neural Voice (Supertonic 3 — slower, 123 MB)", neuralPreferred) {
+                neuralPreferred = it; VisionPrefs.setNeuralVoicePreferred(context, it)
+            }
+            Text("Default: Fast preinstalled System TTS (instant response, no download)", color = palette.textMuted, fontSize = 10.sp)
         }
         Spacer(Modifier.height(12.dp))
     }

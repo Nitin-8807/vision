@@ -344,7 +344,10 @@ object SkillRegistry {
         "recents" -> { VisionAccessibilityService.instance?.pressRecents(); "recents" }
         "notifications" -> { VisionAccessibilityService.instance?.openNotifications(); "notifications" }
         "set_timer" -> { DeviceController.setTimer(context, step.target.toIntOrNull() ?: 60); "timer" }
-        "search_files" -> "found ${LocalFileSearch.search(context, step.target).size} files"
+        "search_files" -> {
+            val results = LocalFileSearch.search(context, step.target)
+            LocalFileSearch.formatSummary(results, step.target)
+        }
         else -> step.action
     }
 

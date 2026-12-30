@@ -9,6 +9,9 @@ import com.vision.ai.control.VisionNotificationService
 import com.vision.ai.core.AgentState
 import com.vision.ai.core.VisionMemory
 import com.vision.ai.core.VisionStateHub
+import com.vision.ai.daily.DailyCommand
+import com.vision.ai.daily.DailyCommands
+import com.vision.ai.daily.DailyParser
 import com.vision.ai.skills.LocalFileSearch
 import com.vision.ai.skills.SkillRegistry
 import com.vision.ai.voice.VisionVoicePipeline
@@ -39,7 +42,7 @@ You are VISION, an autonomous Android OS AI agent (JARVIS-level).
 Reply ONLY with ONE strict JSON object using this schema:
 {
   "thought": "brief reasoning about current screen & next step",
-  "action": "click|long_click|type|scroll|swipe|open_app|back|home|recents|shell|reply_notification|search_files|speak|finish",
+  "action": "click|long_click|type|scroll|swipe|open_app|uninstall_app|open_hotspot|open_camera|back|home|recents|shell|reply_notification|search_files|speak|finish",
   "params": {
     "id": 0,
     "text": "",
@@ -87,6 +90,30 @@ Rules:
         if (goal.isEmpty()) return
         val appCtx = context.applicationContext
         VisionMemory.addMessage(appCtx, "user", goal)
+
+        // Stop, reminders and tasks work offline and come first.
+        DailyParser.parse(goal)?.let { cmd ->
+            if (cmd is DailyCommand.Stop) {
+                cancel(appCtx)
+                return
+            }
+            val reply = DailyCommands.run(appCtx, cmd)
+            VisionStateHub.setLastResponse(reply)
+            VisionMemory.addMessage(appCtx, "assistant", reply)
+            VisionVoicePipeline.speak(appCtx, reply)
+            return
+        }
+
+        // Fixed phone-control phrases work with no internet and no model.
+        com.vision.ai.control.OfflineCommands.parse(goal)?.let { steps ->
+            activeJob?.cancel()
+            activeJob = scope.launch {
+                val reply = com.vision.ai.control.OfflineRunner.run(appCtx, steps)
+                VisionStateHub.setLastResponse(reply)
+                VisionVoicePipeline.speak(appCtx, reply)
+            }
+            return
+        }
 
         // Instant skill shortcut (parallel execution: act + speak immediately)
         val instant = SkillRegistry.tryExecuteInstant(appCtx, goal)
@@ -298,6 +325,9 @@ Rules:
                 Triple(ok, if (ok) "Launched $app" else "App '$app' not installed", false)
             }
             "back" -> Triple(acc?.pressBack() ?: false, "BACK pressed", false)
+            "open_camera" -> { context.startActivity(android.content.Intent(context, com.vision.ai.ui.CameraCaptureActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); Triple(true, "Camera opened", true) }
+            "open_hotspot" -> { val ok = try { context.startActivity(android.content.Intent().setClassName("com.android.settings","com.android.settings.TetherSettings").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { DeviceController.openSystemSettings(context) }; Triple(ok, "Hotspot settings opened — toggle switch", false) }
+            "uninstall_app" -> { val app = params.optString("app").ifBlank { params.optString("text") }; val pm = context.packageManager; val pkg = pm.getInstalledApplications(0).firstOrNull { pm.getApplicationLabel(it).toString().contains(app, true) }?.packageName; if (pkg != null) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:$pkg")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); Triple(true, "Uninstall dialog opened for $app", true) } else Triple(false, "App not found", false) }
             "home" -> Triple(acc?.pressHome() ?: false, "HOME pressed", false)
             "recents" -> Triple(acc?.pressRecents() ?: false, "RECENTS pressed", false)
             "shell" -> {
